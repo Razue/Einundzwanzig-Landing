@@ -17,6 +17,10 @@ export const SITE = {
 // dann bleibt die Seite rein statisch.
 export const LIVE_URL = (import.meta.env.PUBLIC_LIVE_URL ?? '').trim().replace(/\/$/, '');
 
+// Adresse von Kickstr für den Jahresend-Tipp, z. B. https://kickstr.einundzwanzig.dev. Leer, wenn
+// PUBLIC_KICKSTR_API beim Build fehlt: dann zeigt der Kasten nur den Hinweis ohne Verbindung.
+export const KICKSTR_API = (import.meta.env.PUBLIC_KICKSTR_API ?? '').trim().replace(/\/$/, '');
+
 export const EXTERN = {
   podcast: 'https://einundzwanzig.space/',
   podcastFeed: 'https://einundzwanzig.space/feed.xml',

@@ -1,0 +1,356 @@
+---
+// Jahresend-Tipp im Kasten „Bitcoin-Preis tippen“. Der Browser spricht dafür mit Kickstr
+// (PUBLIC_KICKSTR_API): Stand der Runde lesen, Tipp als signiertes Nostr-Event (Kind 30078) abgeben.
+// Signiert wird mit der Browser-Erweiterung (NIP-07) oder über eine Bunker-Adresse (NIP-46);
+// der Schlüssel selbst kommt nie auf diese Seite. Ohne Skript bleibt der Hinweis auf den Tippschluss.
+import { KICKSTR_API } from '../lib/site';
+---
+
+<div data-preis-tipp data-api={KICKSTR_API} class="mt-3">
+  <p class="flex items-baseline gap-2 font-sans text-xs text-ink-2">
+    <span class="status-dot beta" aria-hidden="true" data-punkt></span>
+    <span data-stand>Tipps bis 21. Dezember, 21:12 Uhr.</span>
+  </p>
+  <p data-eigen hidden class="mt-2 text-sm leading-snug"></p>
+
+  <form data-formular hidden novalidate class="mt-3">
+    <label for="tipp-preis" class="block font-sans text-xs text-ink-2">Dein Tipp in US-Dollar</label>
+    <input
+      id="tipp-preis"
+      type="text"
+      inputmode="numeric"
+      autocomplete="off"
+      maxlength="14"
+      placeholder="120.000"
+      class="mt-1 w-full border border-line bg-bg px-3 py-2 font-mono text-ink"
+    />
+    <button type="submit" class="btn btn-primary mt-3 w-full">Tipp signieren</button>
+    <p class="mt-2 font-sans text-xs leading-snug text-ink-2">
+      Ein Tipp je Nostr-Schlüssel, änderbar bis zum Tippschluss. Kein Einsatz, kein Preis.
+    </p>
+    <details data-bunker class="mt-2 font-sans text-xs leading-snug text-ink-2">
+      <summary class="cursor-pointer">Ohne Browser-Erweiterung tippen</summary>
+      <label for="tipp-bunker" class="mt-2 block">Bunker-Adresse deines Nostr-Signers (NIP-46)</label>
+      <input
+        id="tipp-bunker"
+        type="text"
+        autocomplete="off"
+        spellcheck="false"
+        placeholder="bunker://…"
+        class="mt-1 w-full border border-line bg-bg px-3 py-2 font-mono text-ink"
+      />
+      <p class="mt-1">Dein Browser verbindet sich dann mit dem Relay aus dieser Adresse.</p>
+    </details>
+  </form>
+
+  <ol data-rangliste hidden class="mt-3 space-y-1 font-mono text-sm"></ol>
+  <p data-meldung role="status" class="mt-2 font-sans text-xs leading-snug text-ink"></p>
+</div>
+
+<script>
+  import type { Event, EventTemplate } from 'nostr-tools/pure';
+  import type { BunkerSigner } from 'nostr-tools/nip46';
+
+  const ART = 30078;
+  const D_MUSTER = /^kickstr:jahresend-tipp:\d{4}$/;
+  const HEX64 = /^[0-9a-f]{64}$/;
+
+  interface Tipp {
+    pubkey: string;
+    price_usd: number;
+  }
+  interface Stand {
+    round: string;
+    d: string;
+    deadline: string;
+    resolves_at: string;
+    phase: 'open' | 'closed' | 'resolved';
+    count: number;
+    result_usd: number | null;
+    tips: Tipp[];
+  }
+
+  // Meldung, die so beim Leser ankommen soll. Alles andere wird zu einem allgemeinen Hinweis.
+  class Hinweis extends Error {}
+
+  const FEHLER: Record<string, string> = {
+    closed: 'Der Tippschluss ist vorbei.',
+    stale: 'Von dir liegt schon ein neuerer Tipp vor.',
+    clock_skew: 'Die Uhr deines Geräts weicht zu stark ab. Stelle sie richtig und versuche es noch einmal.',
+    full: 'Die Runde ist voll, neue Tipps werden nicht mehr angenommen.',
+    rate_limited: 'Zu viele Versuche. Warte bitte einen Moment.',
+  };
+
+  const dollar = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+  const zeitpunkt = new Intl.DateTimeFormat('de-DE', {
+    day: 'numeric',
+    month: 'long',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'Europe/Berlin',
+  });
+  const tag = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'long', timeZone: 'Europe/Berlin' });
+  const uhr = new Intl.DateTimeFormat('de-DE', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone: 'Europe/Berlin',
+  });
+  // 31.12. 24:00 MEZ ist derselbe Zeitpunkt wie 1.1. 00:00. Als 24:00 des Vortags zeigen.
+  function wann(iso: string): string {
+    const datum = new Date(iso);
+    const teile = uhr.formatToParts(datum);
+    const wert = (art: Intl.DateTimeFormatPartTypes) => teile.find((t) => t.type === art)?.value;
+    if (wert('hour') === '00' && wert('minute') === '00') {
+      return `${tag.format(new Date(datum.getTime() - 60_000))} um 24:00 Uhr`;
+    }
+    return `${zeitpunkt.format(datum)} Uhr`;
+  }
+  const tipps = (n: number) => (n === 1 ? '1 Tipp' : `${n} Tipps`);
+
+  // „120.000“, „1.234.567“, „120 000“ und „$120000“ sind ganze Dollar.
+  // „120.5“ und „12,5“ nicht: ein Punkt zählt nur als Tausendertrenner.
+  function lesePreis(eingabe: string): number | undefined {
+    const bereinigt = eingabe.trim().replace(/[$\s]/g, '');
+    if (!/^(?:[1-9]\d{0,2}(?:\.\d{3})+|[1-9]\d{0,8})$/.test(bereinigt)) return undefined;
+    const preis = Number(bereinigt.replaceAll('.', ''));
+    return preis <= 100_000_000 ? preis : undefined;
+  }
+
+  function istStand(wert: unknown): wert is Stand {
+    const s = wert as Stand;
+    return (
+      typeof s === 'object' &&
+      s !== null &&
+      typeof s.round === 'string' &&
+      typeof s.d === 'string' &&
+      D_MUSTER.test(s.d) &&
+      ['open', 'closed', 'resolved'].includes(s.phase) &&
+      Number.isInteger(s.count) &&
+      !Number.isNaN(Date.parse(s.deadline)) &&
+      !Number.isNaN(Date.parse(s.resolves_at)) &&
+      Array.isArray(s.tips) &&
+      s.tips.every((t) => HEX64.test(t.pubkey) && Number.isInteger(t.price_usd))
+    );
+  }
+
+  document.querySelectorAll<HTMLElement>('[data-preis-tipp]').forEach((wurzel) => {
+    const api = wurzel.dataset.api;
+    if (!api) return;
+    const url = `${api}/api/v1/year-end-tip`;
+
+    const teil = <T extends HTMLElement>(name: string) => wurzel.querySelector<T>(`[data-${name}]`)!;
+    const punkt = teil('punkt');
+    const standZeile = teil('stand');
+    const eigen = teil('eigen');
+    const formular = teil<HTMLFormElement>('formular');
+    const bunkerKlappe = teil<HTMLDetailsElement>('bunker');
+    const rangliste = teil<HTMLOListElement>('rangliste');
+    const meldung = teil('meldung');
+    const preisFeld = formular.querySelector<HTMLInputElement>('#tipp-preis')!;
+    const bunkerFeld = formular.querySelector<HTMLInputElement>('#tipp-bunker')!;
+    const knopf = formular.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+
+    let stand: Stand | undefined;
+    let signer: { adresse: string; bunker: BunkerSigner } | undefined;
+    // Zwei Tipps in derselben Sekunde wären serverseitig „stale“.
+    let naechsterZeitpunkt = 0;
+
+    // Der eigene Tipp bleibt bis zum Tippschluss verdeckt, auch der Server zeigt ihn nicht.
+    // Damit er nach dem Neuladen noch dasteht, merkt ihn sich der Browser.
+    const merkName = () => `jahresend-tipp:${stand?.round}`;
+    function gemerkt(): Tipp | undefined {
+      try {
+        const t = JSON.parse(localStorage.getItem(merkName()) ?? 'null');
+        return t && HEX64.test(t.pubkey) && Number.isInteger(t.price_usd) ? t : undefined;
+      } catch {
+        return undefined;
+      }
+    }
+    function merke(tipp: Tipp) {
+      try {
+        localStorage.setItem(merkName(), JSON.stringify(tipp));
+      } catch {
+        // Ohne Speicher (privater Modus) fehlt nur die Erinnerung.
+      }
+    }
+
+    function zeigeEigen(text: string) {
+      eigen.textContent = text;
+      eigen.hidden = text === '';
+    }
+
+    function zeige() {
+      if (!stand) return;
+      const mein = gemerkt();
+      const offen = stand.phase === 'open';
+      formular.hidden = !offen;
+      punkt.className = `status-dot ${offen ? 'live' : 'idee'}`;
+
+      if (offen) {
+        standZeile.textContent = `${tipps(stand.count)} bisher, offen bis ${wann(stand.deadline)}.`;
+        zeigeEigen(mein ? `Dein Tipp: ${dollar.format(mein.price_usd)}. Du kannst ihn bis zum Tippschluss ändern.` : '');
+        return;
+      }
+
+      const preise = stand.tips.map((t) => t.price_usd).sort((a, b) => a - b);
+      const spanne =
+        preise.length > 1 ? ` Getippt wurde von ${dollar.format(preise[0])} bis ${dollar.format(preise.at(-1)!)}.` : '';
+
+      if (stand.result_usd === null) {
+        standZeile.textContent = `Tippschluss war am ${wann(stand.deadline)}. ${tipps(stand.count)}, aufgelöst wird mit dem Kurs vom ${wann(stand.resolves_at)}.`;
+        zeigeEigen(mein ? `Dein Tipp: ${dollar.format(mein.price_usd)}.${spanne}` : spanne.trim());
+        return;
+      }
+
+      // Aufgelöst: Die Liste kommt schon nach Abstand sortiert, bei Gleichstand der frühere Tipp zuerst.
+      const ergebnis = stand.result_usd;
+      standZeile.textContent = `Schlusskurs: ${dollar.format(ergebnis)}. ${tipps(stand.count)}.`;
+      const platz = mein ? stand.tips.findIndex((t) => t.pubkey === mein.pubkey) + 1 : 0;
+      zeigeEigen(platz > 0 ? `Dein Platz: ${platz} von ${stand.count}, getippt ${dollar.format(mein!.price_usd)}.` : '');
+      void zeigeRangliste(stand.tips.slice(0, 5), ergebnis, mein?.pubkey);
+    }
+
+    async function zeigeRangliste(beste: Tipp[], ergebnis: number, ich?: string) {
+      const { npubEncode } = await import('nostr-tools/nip19');
+      rangliste.replaceChildren(
+        ...beste.map((t, i) => {
+          const npub = npubEncode(t.pubkey);
+          const zeile = document.createElement('li');
+          zeile.className = 'flex justify-between gap-3';
+          if (t.pubkey === ich) zeile.classList.add('font-bold');
+          const wer = document.createElement('span');
+          wer.textContent = `${i + 1}. ${npub.slice(0, 9)}…${npub.slice(-4)}`;
+          const was = document.createElement('span');
+          const abstand = Math.abs(t.price_usd - ergebnis);
+          was.textContent = dollar.format(t.price_usd);
+          was.title = `Abstand ${dollar.format(abstand)}`;
+          zeile.append(wer, was);
+          return zeile;
+        }),
+      );
+      rangliste.hidden = beste.length === 0;
+    }
+
+    async function lade() {
+      try {
+        const antwort = await fetch(url, { credentials: 'omit' });
+        const daten: unknown = await antwort.json();
+        if (!antwort.ok || !istStand(daten)) throw new Error('Antwort unbrauchbar');
+        stand = daten;
+        zeige();
+      } catch {
+        if (!stand) meldung.textContent = 'Der Tipp-Dienst ist gerade nicht erreichbar.';
+      }
+    }
+
+    // Verbindung zum Signer über die Bunker-Adresse. nostr-tools wird erst hier nachgeladen.
+    async function mitBunker(adresse: string, vorlage: EventTemplate): Promise<Event> {
+      if (signer?.adresse !== adresse) {
+        if (!adresse.startsWith('bunker://')) throw new Hinweis('Die Adresse muss mit bunker:// beginnen.');
+        const [{ BunkerSigner, parseBunkerInput }, { generateSecretKey }] = await Promise.all([
+          import('nostr-tools/nip46'),
+          import('nostr-tools/pure'),
+        ]);
+        const ziel = await parseBunkerInput(adresse);
+        if (!ziel || ziel.relays.length === 0) throw new Hinweis('Die Bunker-Adresse ist unvollständig.');
+
+        const bunker = BunkerSigner.fromBunker(generateSecretKey(), ziel, {
+          timeout: 120_000,
+          // Manche Signer verlangen eine Bestätigung auf ihrer eigenen Seite.
+          onauth: (bestaetigung) => {
+            if (!/^https:\/\//.test(bestaetigung)) return;
+            const link = document.createElement('a');
+            link.href = bestaetigung;
+            link.target = '_blank';
+            link.rel = 'noopener';
+            link.className = 'underline';
+            link.textContent = 'Anfrage im Signer bestätigen';
+            meldung.replaceChildren('Dein Signer verlangt eine Bestätigung: ', link);
+          },
+        });
+        try {
+          await bunker.connect();
+        } catch {
+          void bunker.close();
+          throw new Hinweis('Der Signer hat die Verbindung nicht angenommen. Prüfe die Bunker-Adresse.');
+        }
+        void signer?.bunker.close();
+        signer = { adresse, bunker };
+      }
+      return signer.bunker.signEvent(vorlage);
+    }
+
+    function signiere(vorlage: EventTemplate): Promise<Event> {
+      const adresse = bunkerFeld.value.trim();
+      if (adresse) return mitBunker(adresse, vorlage);
+
+      const erweiterung = (window as { nostr?: { signEvent(e: EventTemplate): Promise<Event> } }).nostr;
+      if (erweiterung) return erweiterung.signEvent(vorlage);
+
+      bunkerKlappe.open = true;
+      throw new Hinweis(
+        'Keine Nostr-Erweiterung gefunden. Installiere eine, zum Beispiel Alby oder nos2x, oder trage die Bunker-Adresse deines Signers ein.',
+      );
+    }
+
+    async function gibAb() {
+      if (!stand) return;
+      const preis = lesePreis(preisFeld.value);
+      if (!preis) {
+        meldung.textContent = 'Bitte einen ganzen Dollar-Betrag eingeben, zum Beispiel 120000.';
+        preisFeld.focus();
+        return;
+      }
+
+      const jetzt = Math.floor(Date.now() / 1000);
+      const created_at = Math.max(jetzt, naechsterZeitpunkt);
+      naechsterZeitpunkt = created_at + 1;
+      const vorlage: EventTemplate = {
+        kind: ART,
+        created_at,
+        tags: [['d', stand.d]],
+        content: String(preis),
+      };
+
+      knopf.disabled = true;
+      meldung.textContent = 'Warte auf deine Signatur …';
+      try {
+        const event = await signiere(vorlage);
+        // Nur abschicken, was oben steht, falls ein Signer etwas anderes zurückgibt.
+        if (event.kind !== ART || event.content !== vorlage.content || !HEX64.test(event.pubkey)) {
+          throw new Hinweis('Der Signer hat ein anderes Event zurückgegeben. Der Tipp wurde nicht abgeschickt.');
+        }
+
+        const antwort = await fetch(url, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          credentials: 'omit',
+          body: JSON.stringify({ event }),
+        }).catch(() => {
+          throw new Hinweis('Der Tipp-Dienst ist gerade nicht erreichbar. Dein Tipp wurde nicht gespeichert.');
+        });
+        if (!antwort.ok) {
+          const { error } = await antwort.json().catch(() => ({ error: '' }));
+          throw new Hinweis(FEHLER[error] ?? 'Der Tipp wurde abgelehnt. Versuche es bitte noch einmal.');
+        }
+
+        merke({ pubkey: event.pubkey, price_usd: preis });
+        preisFeld.value = '';
+        meldung.textContent = `Tipp gespeichert: ${dollar.format(preis)}.`;
+        await lade();
+      } catch (fehler) {
+        meldung.textContent =
+          fehler instanceof Hinweis ? fehler.message : 'Das Signieren wurde abgebrochen oder ist fehlgeschlagen.';
+      } finally {
+        knopf.disabled = false;
+      }
+    }
+
+    formular.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      void gibAb();
+    });
+    void lade();
+  });
+</script>

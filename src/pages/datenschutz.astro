@@ -1,6 +1,6 @@
 ---
 import Base from '../layouts/Base.astro';
-import { LIVE_URL } from '../lib/site';
+import { KICKSTR_API, LIVE_URL } from '../lib/site';
 ---
 
 <Base title="Datenschutz" description="Datenschutzerklärung von start.einundzwanzig.dev: keine Cookies, kein Tracking, Fonts lokal.">
@@ -28,8 +28,8 @@ import { LIVE_URL } from '../lib/site';
 
     <h2>Keine Cookies, kein Tracking</h2>
     <p>
-      Es gibt keine Analyse-Werkzeuge, keine Werbenetzwerke und keine Cookies. Einzig deine Wahl zwischen hellem und
-      dunklem Design speichert der Browser lokal (localStorage). Dieser Wert verlässt dein Gerät nicht und enthält keine
+      Es gibt keine Analyse-Werkzeuge, keine Werbenetzwerke und keine Cookies. Deine Wahl zwischen hellem und dunklem
+      Design speichert der Browser lokal (localStorage). Dieser Wert verlässt dein Gerät nicht und enthält keine
       personenbezogenen Daten.
     </p>
 
@@ -52,6 +52,33 @@ import { LIVE_URL } from '../lib/site';
             speichert sie nicht dauerhaft, legt keine Profile an und setzt keine Cookies. Die Daten selbst (Kurs, Blockhöhe,
             Podcast-Folgen, Nostr-Notes) holt der Server bei den Quellen, nicht dein Browser. Rechtsgrundlage ist Art. 6
             Abs. 1 lit. f DSGVO.
+          </p>
+        </>
+      )
+    }
+
+    {
+      KICKSTR_API && (
+        <>
+          <h2>Jahresend-Tipp</h2>
+          <p>
+            Der Kasten „Bitcoin-Preis tippen“ auf der Startseite fragt beim Laden den Stand der Runde bei{' '}
+            <code>{new URL(KICKSTR_API).host}</code> ab. Das ist Kickstr, ein Dienst dieser Seite, betrieben bei Fly.io
+            (Rechenzentrum Frankfurt), kein Drittanbieter. Dabei verarbeitet der Server deine IP-Adresse, um die Anfrage
+            zu beantworten und Missbrauch zu begrenzen; er setzt keine Cookies.
+          </p>
+          <p>
+            Gibst du einen Tipp ab, signiert dein Nostr-Signer ihn als Event. Kickstr speichert davon deinen öffentlichen
+            Nostr-Schlüssel, den getippten Betrag, den Zeitpunkt und die Signatur. Bis zum Tippschluss bleibt der Tipp
+            verdeckt, danach ist die Liste aller Tipps mit diesen Angaben öffentlich, damit jeder die Rangliste nachrechnen
+            kann. Dein privater Schlüssel verlässt deinen Signer nicht. Damit dein Tipp nach dem Neuladen noch angezeigt
+            wird, merkt ihn sich dein Browser lokal (localStorage). Rechtsgrundlage ist deine Einwilligung durch das Abgeben
+            des Tipps, Art. 6 Abs. 1 lit. a DSGVO.
+          </p>
+          <p>
+            Tippst du über eine Bunker-Adresse (NIP-46) statt über eine Browser-Erweiterung, verbindet sich dein Browser
+            mit dem Relay, das in dieser Adresse steht. Dessen Betreiber sieht dabei deine IP-Adresse; welches Relay das
+            ist, bestimmst du mit deinem Signer.
           </p>
         </>
       )

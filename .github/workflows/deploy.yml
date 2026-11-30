@@ -30,7 +30,7 @@ jobs:
       PUBLIC_NOINDEX: ${{ github.event_name == 'pull_request' && '1' || vars.PUBLIC_NOINDEX }}
       # Adresse des Live-Dienstes (einundzwanzig-live), z. B. https://live.einundzwanzig.dev. Leer = rein statisch.
       PUBLIC_LIVE_URL: ${{ vars.PUBLIC_LIVE_URL }}
-      # Adresse von Kickstr für den Jahresend-Tipp, z. B. https://kickstr.einundzwanzig.dev. Leer = nur Hinweis.
+      # Adresse von Kickstr für die Preis-Tipps, z. B. https://kickstr.einundzwanzig.dev. Leer = nur Hinweis.
       PUBLIC_KICKSTR_API: ${{ vars.PUBLIC_KICKSTR_API }}
     steps:
       - uses: actions/checkout@v4

@@ -60,18 +60,18 @@ import { KICKSTR_API, LIVE_URL } from '../lib/site';
     {
       KICKSTR_API && (
         <>
-          <h2>Jahresend-Tipp</h2>
+          <h2>Bitcoin-Preis-Tipps</h2>
           <p>
-            Der Kasten „Bitcoin-Preis tippen“ auf der Startseite fragt beim Laden den Stand der Runde bei{' '}
+            Der Kasten „Bitcoin-Preis tippen“ auf der Startseite fragt beim Laden den Stand der Tipprunden bei{' '}
             <code>{new URL(KICKSTR_API).host}</code> ab. Das ist Kickstr, ein Dienst dieser Seite, betrieben bei Fly.io
             (Rechenzentrum Frankfurt), kein Drittanbieter. Dabei verarbeitet der Server deine IP-Adresse, um die Anfrage
             zu beantworten und Missbrauch zu begrenzen; er setzt keine Cookies.
           </p>
           <p>
             Gibst du einen Tipp ab, signiert dein Nostr-Signer ihn als Event. Kickstr speichert davon deinen öffentlichen
-            Nostr-Schlüssel, den getippten Betrag, den Zeitpunkt und die Signatur. Bis zum Tippschluss bleibt der Tipp
-            verdeckt, danach ist die Liste aller Tipps mit diesen Angaben öffentlich, damit jeder die Rangliste nachrechnen
-            kann. Dein privater Schlüssel verlässt deinen Signer nicht. Damit dein Tipp nach dem Neuladen noch angezeigt
+            Nostr-Schlüssel, die Runde, den getippten Betrag, den Zeitpunkt und die Signatur. Bis zum Tippschluss der
+            Runde bleibt der Tipp verdeckt, danach ist die Liste ihrer Tipps mit diesen Angaben öffentlich, damit jeder die
+            Rangliste nachrechnen kann. Dein privater Schlüssel verlässt deinen Signer nicht. Damit dein Tipp nach dem Neuladen noch angezeigt
             wird, merkt ihn sich dein Browser lokal (localStorage). Rechtsgrundlage ist deine Einwilligung durch das Abgeben
             des Tipps, Art. 6 Abs. 1 lit. a DSGVO.
           </p>

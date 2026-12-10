@@ -78,7 +78,7 @@ const rel = (extern: boolean) => (extern ? 'noopener' : undefined);
                   {aufmacher.titel}
                 </a>
               </h1>
-              {aufmacher.teaser && <p class="mt-4 line-clamp-4 max-w-[36em] text-[1.05rem] leading-snug text-ink-2">{aufmacher.teaser}</p>}
+              {aufmacher.teaser && <p class="mt-4 line-clamp-4 max-w-[36em] text-[1.05rem] leading-snug font-lesetext text-ink-2">{aufmacher.teaser}</p>}
               <p class="mt-4 font-sans text-sm text-ink-3">
                 Von <strong class="font-semibold text-ink">{aufmacher.autor}</strong> ·{' '}
                 <time datetime={isoDatum(aufmacher.datum)}>{datumTag(aufmacher.datum)}</time>
@@ -118,7 +118,7 @@ const rel = (extern: boolean) => (extern ? 'noopener' : undefined);
                       {b.titel}
                     </a>
                   </h3>
-                  {b.teaser && <p class="mt-2 line-clamp-3 text-[0.95rem] leading-snug text-ink-2">{b.teaser}</p>}
+                  {b.teaser && <p class="mt-2 line-clamp-3 text-[0.95rem] leading-snug font-lesetext text-ink-2">{b.teaser}</p>}
                   <p class="mt-2.5 font-sans text-xs text-ink-3">
                     {b.autor} · <time datetime={isoDatum(b.datum)}>{datumKurz(b.datum)}</time>
                   </p>

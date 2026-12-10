@@ -198,6 +198,8 @@
   --color-linie-stark: var(--linie-stark);
   --font-display: var(--schrift-display);
   --font-editorial: "Newsreader Variable", Georgia, "Times New Roman", serif;
+  /* Lesetext (Artikel, Vorspann, Teaser) etwas kräftiger als normal: Newsreader wirkt in 400 blass, vor allem auf dunklem Grund. */
+  --font-weight-lesetext: 450;
   --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
@@ -300,6 +302,9 @@
     max-width: 68ch;
     /* Lange Adressen und Nostr-Schlüssel in den Volltexten brechen um, statt die Seite seitlich zu sprengen. */
     overflow-wrap: anywhere;
+    /* Die Zeilen sind mit knapp 80 Zeichen lang, dafür etwas mehr Abstand als auf dem Rest der Seite. */
+    line-height: 1.65;
+    @apply font-lesetext;
   }
   .prose-ez p, .prose-ez ul, .prose-ez ol {
     margin-block: 1em;

@@ -27,6 +27,8 @@ export interface DailyNews {
   bildUrl?: string;
   // Pfadteil der eigenen Seite, wenn der Volltext vorliegt.
   slug?: string;
+  // Überschrift der Ausgabe aus dem Volltext, siehe src/lib/daily-titel.ts.
+  schlagzeile?: string;
 }
 
 const ANZAHL = 10;
@@ -77,6 +79,7 @@ function zuNews(item: any): DailyNews | null {
   const bildUrl = enclosure && String(enclosure['@_type'] ?? '').startsWith('image/') ? String(enclosure['@_url'] ?? '') : '';
   const id = String(item.guid?.['#text'] ?? item.guid ?? url);
   const d = id.match(/^30023:[0-9a-f]{64}:(.+)$/)?.[1] ?? '';
+  const event = d ? getDailyEvents().get(d) : undefined;
   return {
     id,
     titel,
@@ -89,6 +92,7 @@ function zuNews(item: any): DailyNews | null {
     bild: /^https:\/\//.test(bildUrl) ? lokalesBild(bildUrl) : undefined,
     d,
     bildUrl: /^https:\/\//.test(bildUrl) ? bildUrl : undefined,
-    slug: d ? getDailyEvents().get(d)?.slug : undefined,
+    slug: event?.slug,
+    schlagzeile: event?.schlagzeile,
   };
 }

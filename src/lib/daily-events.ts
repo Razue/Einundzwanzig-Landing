@@ -4,6 +4,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import * as nip19 from 'nostr-tools/nip19';
+import { istDaily, schlagzeileAusText } from './daily-titel';
 import snapshot from '../data/snapshots/daily-events.json';
 
 export interface DailyEvent {
@@ -12,6 +13,8 @@ export interface DailyEvent {
   d: string;
   titel: string;
   datum: Date;
+  // Nur Bitcoin Daily: Überschrift aus der ersten Zeile des Textes, sie fehlt dann in content.
+  schlagzeile?: string;
   content: string;
   slug: string;
   // Adresse des Beitrags auf Nostr, unabhängig von der Plattform.
@@ -51,13 +54,15 @@ function laden(): Map<string, DailyEvent> {
     let slug = `${tagBerlin.format(datum)}-${kebab(titel.replace(/^[^\p{L}\p{N}]+/u, '')) || 'ausgabe'}`;
     if (slugs.has(slug)) slug += `-${String(e.id).slice(0, 6)}`;
     slugs.add(slug);
+    const kopf = istDaily(titel) ? schlagzeileAusText(e.content) : null;
     map.set(d, {
       id: String(e.id),
       pubkey: String(e.pubkey),
       d,
       titel,
       datum,
-      content: e.content,
+      schlagzeile: kopf?.schlagzeile,
+      content: kopf ? kopf.text : e.content,
       slug,
       njump: `https://njump.me/${nip19.naddrEncode({ kind: 30023, pubkey: String(e.pubkey), identifier: d })}`,
     });

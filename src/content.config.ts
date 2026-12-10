@@ -100,6 +100,7 @@ const daily = defineCollection({
     datum: z.date(),
     autor: z.string(),
     bildUrl: z.string().url().optional(),
+    schlagzeile: z.string().optional(),
     njump: z.string().url(),
   }),
 });

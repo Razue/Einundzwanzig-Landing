@@ -1,6 +1,7 @@
 import { getCollection, type CollectionEntry } from 'astro:content';
 import type { ImageMetadata } from 'astro';
 import { getDailyNews, type DailyNews } from './daily';
+import { istDaily, teilen } from './daily-titel';
 import { datumTag } from './format';
 
 export type Artikel = CollectionEntry<'artikel'>;
@@ -14,6 +15,8 @@ export interface Beitrag {
   id: string;
   titel: string;
   teaser: string;
+  // Zweite Zeile unter dem Titel, nur auf der Artikelseite.
+  unterzeile?: string;
   datum: Date;
   rubrik: Rubrik;
   href: string;
@@ -40,17 +43,19 @@ export function zuBeitrag(a: Artikel): Beitrag {
   return { id: a.id, titel, teaser, datum, rubrik, href: artikelPfad(a), extern: false, fremd: false, autor, bild, bildAlt: bildAlt ?? '', beispiel };
 }
 
-// Die Dailys heißen im Feed alle „₿ Bitcoin Daily“; hier werden sie zur Ausgabe des Tages,
-// andere Beiträge der Plattform behalten ihren Titel.
+// Die Dailys heißen im Feed alle „₿ Bitcoin Daily“; hier bekommen sie die Schlagzeile aus ihrem Text,
+// ohne Volltext oder Schlagzeile das Datum. Andere Beiträge der Plattform behalten ihren Titel.
 export function dailyZuBeitrag(n: DailyNews): Beitrag {
   const reinerTitel = n.titel.replace(/^[^\p{L}\p{N}#]+/u, '').trim();
-  const istDaily = /^bitcoin daily/i.test(reinerTitel);
+  const daily = istDaily(n.titel);
+  const kopf = n.schlagzeile ? teilen(n.schlagzeile) : null;
   return {
     id: `daily-${n.id}`,
-    titel: istDaily ? `Ausgabe vom ${datumTag(n.datum)}` : reinerTitel,
+    titel: kopf?.titel ?? (daily ? `Bitcoin Daily vom ${datumTag(n.datum)}` : reinerTitel),
     teaser: ohneDatum(n.zusammenfassung),
+    unterzeile: kopf?.unterzeile,
     datum: n.datum,
-    rubrik: istDaily ? 'daily' : 'news',
+    rubrik: daily ? 'daily' : 'news',
     href: n.slug ? `/daily/${n.slug}/` : n.url,
     extern: !n.slug,
     fremd: true,

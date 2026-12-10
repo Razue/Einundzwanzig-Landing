@@ -1,8 +1,8 @@
 // Content-Loader für die Collection „daily“: je Feed-Eintrag mit Volltext ein Eintrag, gerendert mit
 // Astros Markdown-Pipeline. Bilder zeigen auf die vorab geladenen Dateien in src/data/daily-bilder/;
 // der virtuelle Dateipfad dort sorgt dafür, dass Astro sie wie eigene Bilder optimiert. Rohes HTML
-// im Markdown wird zu sichtbarem Text, Links gehen nur auf http(s), mailto und Anker, fehlende Bilder
-// entfallen, Überschriften hängen sich lückenlos unter die h1 der Seite.
+// im Markdown wird zu sichtbarem Text, Links gehen nur auf http(s), mailto und Anker und tragen nach außen
+// rel="noopener", fehlende Bilder entfallen, Überschriften hängen sich lückenlos unter die h1 der Seite.
 import { createHash } from 'node:crypto';
 import { readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -34,9 +34,13 @@ export function dailyLoader(): Loader {
         const rendered = await renderMarkdown(bereinigen(e.content, lokal), { fileURL: pathToFileURL(resolve(BILDER, `${e.slug}.md`)) });
         // Zweite Linie nach bereinigen(): Links nur mit http(s), mailto oder Anker, gesucht wird nur in
         // öffnenden a-Tags, damit Codebeispiele im Text heil bleiben. Zum Schluss wird der Platzhalter
-        // für „<“ als &lt; ausgegeben.
+        // für „<“ als &lt; ausgegeben. Externe Links bekommen rel="noopener" wie überall auf der Seite; ein
+        // verlinktes Bild ist ein Werbebanner der Autoren und zusätzlich sponsored.
         rendered.html = stufeTiefer(rendered.html)
-          .replace(/<a\b(?:[^>"]|"[^"]*")*>/g, (tag) => tag.replace(/\shref="(?!https?:\/\/|mailto:|#)[^"]*"/g, ''))
+          .replace(/<a\b(?:[^>"]|"[^"]*")*>(?=(\s*<img\b)?)/g, (tag, bild?: string) => {
+            const sauber = tag.replace(/\shref="(?!https?:\/\/|mailto:|#)[^"]*"/g, '');
+            return /\shref="https?:\/\//.test(sauber) ? sauber.replace(/>$/, ` rel="${bild ? 'sponsored noopener' : 'noopener'}">`) : sauber;
+          })
           .replace(/\uE000/g, '&lt;');
         store.set({
           id: e.slug,
@@ -59,6 +63,8 @@ function bereinigen(md: string, lokal: (url: string) => string | undefined): str
   return '---\n---\n' + md
     .replace(/\uE000/g, '')
     .replace(/<!--[\s\S]*?-->/g, '')
+    // Verlinkte Bilder ohne Alternativtext (Werbebanner) heißen wie ihr Ziel, sonst hätte der Link keinen Namen.
+    .replace(/\[!\[\]\(([^)]*)\)\]\((https?:\/\/(?:www\.)?([a-z0-9.-]+)[^)]*)\)/gi, '[![$3]($1)]($2)')
     .replace(/!\[(?:([^\]]*)\]\((https?:\/\/[^)\s]+)[^)\n]*\))?/g, (_, alt: string, url?: string) => {
       // Jede andere Bildform wird Text, sonst bliebe ein Fremdbild oder ein Pfad, an dem der Build scheitert.
       if (!url) return '!\\[';

@@ -1,7 +1,7 @@
 import { getCollection, type CollectionEntry } from 'astro:content';
 import type { ImageMetadata } from 'astro';
 import { getDailyNews, type DailyNews } from './daily';
-import { istDaily, teilen } from './daily-titel';
+import { istDaily } from './daily-titel';
 import { datumTag } from './format';
 
 export type Artikel = CollectionEntry<'artikel'>;
@@ -44,16 +44,16 @@ export function zuBeitrag(a: Artikel): Beitrag {
 }
 
 // Die Dailys heißen im Feed alle „₿ Bitcoin Daily“; hier bekommen sie die Schlagzeile aus ihrem Text,
-// ohne Volltext oder Schlagzeile das Datum. Andere Beiträge der Plattform behalten ihren Titel.
+// ohne Volltext oder Schlagzeile das Datum. Andere Beiträge der Plattform behalten ihren Titel, ohne
+// vorangestelltes Emoji; ein öffnendes Anführungszeichen bleibt.
 export function dailyZuBeitrag(n: DailyNews): Beitrag {
-  const reinerTitel = n.titel.replace(/^[^\p{L}\p{N}#]+/u, '').trim();
+  const reinerTitel = n.titel.replace(/^[^\p{L}\p{N}#\p{Pi}\p{Ps}»"']+/u, '').trim();
   const daily = istDaily(n.titel);
-  const kopf = n.schlagzeile ? teilen(n.schlagzeile) : null;
   return {
     id: `daily-${n.id}`,
-    titel: kopf?.titel ?? (daily ? `Bitcoin Daily vom ${datumTag(n.datum)}` : reinerTitel),
+    titel: n.schlagzeile ?? (daily ? `Bitcoin Daily vom ${datumTag(n.datum)}` : reinerTitel),
     teaser: ohneDatum(n.zusammenfassung),
-    unterzeile: kopf?.unterzeile,
+    unterzeile: n.unterzeile,
     datum: n.datum,
     rubrik: daily ? 'daily' : 'news',
     href: n.slug ? `/daily/${n.slug}/` : n.url,

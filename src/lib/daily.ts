@@ -10,6 +10,7 @@ import { XMLParser } from 'fast-xml-parser';
 import { EXTERN } from './site';
 import { ladeText } from './laden';
 import { getDailyEvents } from './daily-events';
+import { teilen } from './daily-titel';
 import snapshot from '../data/snapshots/daily.xml?raw';
 
 const bilder = import.meta.glob<ImageMetadata>('../data/daily-bilder/*.{jpg,png,webp,gif,avif}', { eager: true, import: 'default' });
@@ -27,8 +28,10 @@ export interface DailyNews {
   bildUrl?: string;
   // Pfadteil der eigenen Seite, wenn der Volltext vorliegt.
   slug?: string;
-  // Überschrift der Ausgabe aus dem Volltext, siehe src/lib/daily-titel.ts.
+  // Überschrift der Ausgabe aus dem Volltext und, wenn sie geteilt wurde, der Teil hinter dem
+  // Gedankenstrich; siehe src/lib/daily-titel.ts.
   schlagzeile?: string;
+  unterzeile?: string;
 }
 
 const ANZAHL = 10;
@@ -57,10 +60,18 @@ async function laden(): Promise<DailyNews[]> {
   const doc = parser.parse(text);
   const roh = doc?.rss?.channel?.item ?? [];
   const items: any[] = Array.isArray(roh) ? roh : [roh];
-  return items
+  const news = items
     .map(zuNews)
     .filter((n): n is DailyNews => n !== null)
     .sort((a, b) => b.datum.getTime() - a.datum.getTime());
+  // Lange Schlagzeilen werden geteilt. Ergäben zwei Ausgaben so denselben Titel („Bitcoin rutscht unter
+  // 60.000 Dollar“), behalten beide ihre ganze Schlagzeile.
+  const koepfe = news.map((n) => (n.schlagzeile ? teilen(n.schlagzeile) : null));
+  const gleiche = (titel: string): number => koepfe.filter((k) => k?.titel === titel).length;
+  return news.map((n, i) => {
+    const kopf = koepfe[i];
+    return kopf?.unterzeile && gleiche(kopf.titel) === 1 ? { ...n, schlagzeile: kopf.titel, unterzeile: kopf.unterzeile } : n;
+  });
 }
 
 // Gleiche Namensregel wie in scripts/daily-bilder.mjs.

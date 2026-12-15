@@ -71,7 +71,8 @@ import { KICKSTR_API, LIVE_URL } from '../lib/site';
             Gibst du einen Tipp ab, signiert dein Nostr-Signer ihn als Event. Kickstr speichert davon deinen öffentlichen
             Nostr-Schlüssel, die Runde, den getippten Betrag, den Zeitpunkt und die Signatur. Bis zum Tippschluss der
             Runde bleibt der Tipp verdeckt, danach ist die Liste ihrer Tipps mit diesen Angaben öffentlich, damit jeder die
-            Rangliste nachrechnen kann. Dein privater Schlüssel verlässt deinen Signer nicht. Damit dein Tipp nach dem Neuladen noch angezeigt
+            Rangliste nachrechnen kann. In der Rangliste steht der Name aus deinem öffentlichen Nostr-Profil, wenn Kickstr
+            ihn kennt, sonst dein gekürzter öffentlicher Schlüssel; das Profil ruft Kickstr dafür von Nostr-Relays ab. Dein privater Schlüssel verlässt deinen Signer nicht. Damit dein Tipp nach dem Neuladen noch angezeigt
             wird, merkt ihn sich dein Browser lokal (localStorage). Rechtsgrundlage ist deine Einwilligung durch das Abgeben
             des Tipps, Art. 6 Abs. 1 lit. a DSGVO.
           </p>

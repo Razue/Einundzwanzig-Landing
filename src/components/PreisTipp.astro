@@ -99,6 +99,8 @@ const feld = 'border border-line bg-bg px-3 py-2 font-mono text-ink';
   interface Tipp {
     pubkey: string;
     price_usd: number;
+    // Name aus dem Nostr-Profil, soweit Kickstr ihn kennt.
+    name?: string | null;
   }
   interface Runde {
     id: string;
@@ -307,12 +309,25 @@ const feld = 'border border-line bg-bg px-3 py-2 font-mono text-ink';
         rangliste.replaceChildren(
           ...liste.slice(0, BESTE).map((t, i) => {
             const npub = npubEncode(t.pubkey);
+            const kurz = `${npub.slice(0, 9)}…${npub.slice(-4)}`;
+            const name = typeof t.name === 'string' ? t.name.trim() : '';
             const eintrag = document.createElement('li');
             eintrag.className = 'flex justify-between gap-3';
             if (t.pubkey === mein?.pubkey) eintrag.classList.add('font-bold');
             const wer = document.createElement('span');
-            wer.textContent = `${i + 1}. ${npub.slice(0, 9)}…${npub.slice(-4)}`;
+            wer.className = 'min-w-0 truncate';
+            if (name) {
+              // Den Namen hat ein Fremder gewählt: nur als Text, mit eigener Schreibrichtung.
+              const anzeige = document.createElement('bdi');
+              anzeige.className = 'font-sans';
+              anzeige.textContent = name;
+              wer.append(`${i + 1}. `, anzeige);
+              wer.title = kurz;
+            } else {
+              wer.textContent = `${i + 1}. ${kurz}`;
+            }
             const was = document.createElement('span');
+            was.className = 'shrink-0';
             was.textContent = dollar.format(t.price_usd);
             was.title = `Abstand ${dollar.format(Math.abs(t.price_usd - ergebnis))}`;
             eintrag.append(wer, was);

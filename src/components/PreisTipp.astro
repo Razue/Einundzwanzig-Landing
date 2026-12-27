@@ -1,9 +1,10 @@
 ---
 // Preis-Tipps im Kasten „Bitcoin-Preis tippen“: oben der Wochentipp, darunter der Jahresend-Tipp.
 // Der Browser spricht dafür mit Kickstr (PUBLIC_KICKSTR_API): Runden lesen, Tipp als signiertes
-// Nostr-Event (Kind 30078) abgeben. Signiert wird mit der Browser-Erweiterung (NIP-07) oder über eine
-// Bunker-Adresse (NIP-46); der Schlüssel selbst kommt nie auf diese Seite. Runden, Fristen und
-// Auflösung liegen in Kickstr, hier steht nur die Anzeige.
+// Nostr-Event (Kind 30078) abgeben. Angemeldet und signiert wird über src/lib/nostr-anmeldung.ts, der
+// Schlüssel selbst kommt nie auf diese Seite. Runden, Fristen und Auflösung liegen in Kickstr, hier steht
+// nur die Anzeige.
+import { ANMELDE_RELAY } from '../lib/nostr-anmeldung';
 import { KICKSTR_API } from '../lib/site';
 
 // Die Frage ersetzt das Skript durch die der laufenden Runde.
@@ -19,6 +20,50 @@ const feld = 'border border-line bg-bg px-3 py-2 font-mono text-ink';
   <p class="mt-3 text-sm leading-snug text-ink-2">
     Ein Tipp in Dollar, signiert mit deinem Nostr-Schlüssel. Wer dem Schlusskurs am nächsten kommt, steht oben.
   </p>
+
+  <div data-anmeldung hidden class="mt-3 font-sans text-xs leading-snug text-ink-2">
+    <button data-anmelden type="button" aria-expanded="false" aria-controls="tipp-anmeldung" class="btn btn-ghost w-full">
+      Mit Nostr anmelden
+    </button>
+    <p data-angemeldet hidden class="flex items-baseline justify-between gap-3">
+      <span class="min-w-0">Angemeldet als <span data-konto class="font-mono text-ink"></span></span>
+      <button data-abmelden type="button" class="shrink-0 cursor-pointer underline">Abmelden</button>
+    </p>
+
+    <div id="tipp-anmeldung" hidden class="mt-3 space-y-3">
+      <button data-erweiterung type="button" class="btn btn-ghost w-full">Browser-Erweiterung</button>
+
+      <div>
+        <button data-code-start type="button" class="btn btn-ghost w-full">QR-Code für Signer-App</button>
+        <p class="mt-1">
+          Für Apps wie Amber. Dein Browser verbindet sich dafür mit dem Relay {new URL(ANMELDE_RELAY).host}.
+        </p>
+        <div data-code hidden class="mt-2">
+          <div data-code-bild class="mx-auto max-w-64 bg-white"></div>
+          <p class="mt-2 flex flex-wrap justify-center gap-x-4 gap-y-1">
+            <a data-code-link class="underline">In App auf diesem Gerät öffnen</a>
+            <button data-code-kopie type="button" class="cursor-pointer underline">Adresse kopieren</button>
+          </p>
+        </div>
+      </div>
+
+      <form data-bunker novalidate>
+        <label for="tipp-bunker" class="block">Bunker-Adresse deines Signers (NIP-46)</label>
+        <div class="mt-1 flex gap-2">
+          <input
+            id="tipp-bunker"
+            type="text"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="bunker://…"
+            class:list={['min-w-0 flex-1', feld]}
+          />
+          <button type="submit" class="btn btn-ghost shrink-0">Verbinden</button>
+        </div>
+      </form>
+    </div>
+    <p data-anmelde-meldung role="status" class="mt-2 text-ink"></p>
+  </div>
 
   {
     reihen.map((r) => (
@@ -71,30 +116,29 @@ const feld = 'border border-line bg-bg px-3 py-2 font-mono text-ink';
 
   <div data-fuss hidden class="mt-4 border-t border-line pt-3 font-sans text-xs leading-snug text-ink-2">
     <p>Ein Tipp je Nostr-Schlüssel und Runde, änderbar bis zum Tippschluss. Kein Einsatz, kein Preis.</p>
-    <details data-bunker class="mt-2">
-      <summary class="cursor-pointer">Ohne Browser-Erweiterung tippen</summary>
-      <label for="tipp-bunker" class="mt-2 block">Bunker-Adresse deines Nostr-Signers (NIP-46)</label>
-      <input
-        id="tipp-bunker"
-        type="text"
-        autocomplete="off"
-        spellcheck="false"
-        placeholder="bunker://…"
-        class:list={['mt-1 w-full', feld]}
-      />
-      <p class="mt-1">Dein Browser verbindet sich dann mit dem Relay aus dieser Adresse.</p>
-    </details>
   </div>
 </div>
 
 <script>
-  import type { Event, EventTemplate } from 'nostr-tools/pure';
-  import type { BunkerSigner } from 'nostr-tools/nip46';
+  import type { EventTemplate } from 'nostr-tools/pure';
+  import {
+    erweiterung,
+    gespeicherteAnmeldung,
+    Hinweis,
+    mitBunker,
+    mitCode,
+    mitErweiterung,
+    signiere,
+    speichere,
+    trenne,
+    type Anmeldung,
+  } from '../lib/nostr-anmeldung';
 
   const ART = 30078;
   const ID_MUSTER = /^[\w-]{1,32}$/;
   const HEX64 = /^[0-9a-f]{64}$/;
   const BESTE = 3;
+  const CODE_GILT = 5 * 60_000;
 
   interface Tipp {
     pubkey: string;
@@ -112,9 +156,6 @@ const feld = 'border border-line bg-bg px-3 py-2 font-mono text-ink';
     count: number;
     result_usd: number | null;
   }
-
-  // Meldung, die so beim Leser ankommen soll. Alles andere wird zu einem allgemeinen Hinweis.
-  class Hinweis extends Error {}
 
   const FEHLER: Record<string, string> = {
     not_open: 'Diese Runde ist noch nicht offen.',
@@ -197,6 +238,28 @@ const feld = 'border border-line bg-bg px-3 py-2 font-mono text-ink';
     }
   }
 
+  async function kurzerNpub(pubkey: string): Promise<string> {
+    const { npubEncode } = await import('nostr-tools/nip19');
+    const npub = npubEncode(pubkey);
+    return `${npub.slice(0, 9)}…${npub.slice(-4)}`;
+  }
+
+  // Immer dunkel auf weiß mit Rand, auch im dunklen Modus, sonst lesen ihn viele Kameras nicht.
+  async function qrBild(inhalt: string): Promise<SVGSVGElement> {
+    const { encode } = await import('uqr');
+    const { data, size } = encode(inhalt, { border: 4 });
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', `0 0 ${size} ${size}`);
+    svg.setAttribute('shape-rendering', 'crispEdges');
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', 'QR-Code zum Anmelden mit deiner Signer-App');
+    const pfad = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    pfad.setAttribute('d', data.flatMap((zeile, y) => zeile.map((an, x) => (an ? `M${x} ${y}h1v1h-1z` : ''))).join(''));
+    pfad.setAttribute('fill', '#000');
+    svg.append(pfad);
+    return svg;
+  }
+
   document.querySelectorAll<HTMLElement>('[data-preis-tipp]').forEach((wurzel) => {
     const api = wurzel.dataset.api;
     if (!api) return;
@@ -204,11 +267,18 @@ const feld = 'border border-line bg-bg px-3 py-2 font-mono text-ink';
 
     const ausfall = wurzel.querySelector<HTMLElement>('[data-ausfall]')!;
     const fuss = wurzel.querySelector<HTMLElement>('[data-fuss]')!;
-    const bunkerKlappe = wurzel.querySelector<HTMLDetailsElement>('[data-bunker]')!;
-    const bunkerFeld = wurzel.querySelector<HTMLInputElement>('#tipp-bunker')!;
+    const element = <T extends HTMLElement>(auswahl: string) => wurzel.querySelector<T>(auswahl)!;
+    const anmeldeTeil = element('[data-anmeldung]');
+    const anmeldeKnopf = element('[data-anmelden]');
+    const anmeldeWahl = element('#tipp-anmeldung');
+    const anmeldeMeldung = element('[data-anmelde-meldung]');
+    const code = element('[data-code]');
+    const codeLink = element<HTMLAnchorElement>('[data-code-link]');
 
     let runden: Runde[] = [];
-    let signer: { adresse: string; bunker: BunkerSigner } | undefined;
+    let anmeldung = gespeicherteAnmeldung();
+    // Der laufende Anmeldeversuch. Ein neuer bricht ihn ab.
+    let versuch: AbortController | undefined;
     // Zwei Tipps in derselben Sekunde wären serverseitig „stale“.
     let naechsterZeitpunkt = 0;
     // Tipplisten aufgelöster Runden ändern sich nicht mehr.
@@ -226,54 +296,141 @@ const feld = 'border border-line bg-bg px-3 py-2 font-mono text-ink';
       return liste;
     }
 
-    // Verbindung zum Signer über die Bunker-Adresse. nostr-tools wird erst hier nachgeladen.
-    async function mitBunker(adresse: string, vorlage: EventTemplate, melde: HTMLElement): Promise<Event> {
-      if (signer?.adresse !== adresse) {
-        if (!adresse.startsWith('bunker://')) throw new Hinweis('Die Adresse muss mit bunker:// beginnen.');
-        const [{ BunkerSigner, parseBunkerInput }, { generateSecretKey }] = await Promise.all([
-          import('nostr-tools/nip46'),
-          import('nostr-tools/pure'),
-        ]);
-        const ziel = await parseBunkerInput(adresse);
-        if (!ziel || ziel.relays.length === 0) throw new Hinweis('Die Bunker-Adresse ist unvollständig.');
-
-        const bunker = BunkerSigner.fromBunker(generateSecretKey(), ziel, {
-          timeout: 120_000,
-          // Manche Signer verlangen eine Bestätigung auf ihrer eigenen Seite.
-          onauth: (bestaetigung) => {
-            if (!/^https:\/\//.test(bestaetigung)) return;
-            const link = document.createElement('a');
-            link.href = bestaetigung;
-            link.target = '_blank';
-            link.rel = 'noopener';
-            link.className = 'underline';
-            link.textContent = 'Anfrage im Signer bestätigen';
-            melde.replaceChildren('Dein Signer verlangt eine Bestätigung: ', link);
-          },
-        });
-        try {
-          await bunker.connect();
-        } catch {
-          void bunker.close();
-          throw new Hinweis('Der Signer hat die Verbindung nicht angenommen. Prüfe die Bunker-Adresse.');
-        }
-        void signer?.bunker.close();
-        signer = { adresse, bunker };
-      }
-      return signer.bunker.signEvent(vorlage);
+    // Manche Signer verlangen eine Bestätigung auf ihrer eigenen Seite.
+    function zeigeBestaetigung(adresse: string) {
+      if (!/^https:\/\//.test(adresse)) return;
+      const link = document.createElement('a');
+      link.href = adresse;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      link.className = 'underline';
+      link.textContent = 'Anfrage im Signer bestätigen';
+      anmeldeMeldung.replaceChildren('Dein Signer verlangt eine Bestätigung: ', link);
     }
 
-    function signiere(vorlage: EventTemplate, melde: HTMLElement): Promise<Event> {
-      const adresse = bunkerFeld.value.trim();
-      if (adresse) return mitBunker(adresse, vorlage, melde);
+    function oeffneWahl(offen: boolean) {
+      anmeldeWahl.hidden = !offen;
+      anmeldeKnopf.setAttribute('aria-expanded', String(offen));
+    }
 
-      const erweiterung = (window as { nostr?: { signEvent(e: EventTemplate): Promise<Event> } }).nostr;
-      if (erweiterung) return erweiterung.signEvent(vorlage);
+    function zeigeAnmeldung() {
+      anmeldeTeil.hidden = !anmeldung && !runden.some((r) => r.phase === 'open');
+      anmeldeKnopf.hidden = !!anmeldung;
+      element('[data-angemeldet]').hidden = !anmeldung;
+      const konto = anmeldung?.pubkey;
+      if (konto) {
+        element<HTMLInputElement>('#tipp-bunker').value = '';
+        void kurzerNpub(konto).then((kurz) => {
+          if (anmeldung?.pubkey === konto) element('[data-konto]').textContent = kurz;
+        });
+      }
+    }
 
-      bunkerKlappe.open = true;
-      throw new Hinweis(
-        'Keine Nostr-Erweiterung gefunden. Installiere eine, zum Beispiel Alby oder nos2x, oder trage unten die Bunker-Adresse deines Signers ein.',
+    async function melde(hole: (abbruch: AbortSignal) => Promise<Anmeldung>, warte: string) {
+      versuch?.abort();
+      const dieser = new AbortController();
+      versuch = dieser;
+      code.hidden = true;
+      anmeldeMeldung.textContent = warte;
+      try {
+        const neu = await hole(dieser.signal);
+        if (dieser.signal.aborted) return;
+        anmeldung = neu;
+        speichere(neu);
+        const fokus = anmeldeWahl.contains(document.activeElement);
+        oeffneWahl(false);
+        anmeldeMeldung.textContent = '';
+        zeigeAnmeldung();
+        if (fokus) element('[data-abmelden]').focus();
+        reihen.forEach((r) => r.zeige());
+      } catch (fehler) {
+        if (dieser.signal.aborted) return;
+        anmeldeMeldung.textContent =
+          fehler instanceof Hinweis ? fehler.message : 'Die Anmeldung wurde abgebrochen oder ist fehlgeschlagen.';
+      } finally {
+        if (versuch === dieser) code.hidden = true;
+      }
+    }
+
+    async function meldeMitCode(abbruch: AbortSignal): Promise<Anmeldung> {
+      const ablauf = new AbortController();
+      const uhrwerk = setTimeout(() => ablauf.abort(), CODE_GILT);
+      const stopp = () => ablauf.abort();
+      let vorbei = false;
+      abbruch.addEventListener('abort', stopp);
+      try {
+        return await mitCode(
+          ART,
+          (adresse) => {
+            void qrBild(adresse).then(
+              (bild) => {
+                if (vorbei) return;
+                element('[data-code-bild]').replaceChildren(bild);
+                codeLink.href = adresse;
+                code.hidden = false;
+                anmeldeMeldung.textContent = 'Scanne den Code mit deiner Signer-App und bestätige dort die Verbindung.';
+              },
+              () => {
+                if (vorbei) return;
+                codeLink.href = adresse;
+                code.hidden = false;
+                anmeldeMeldung.textContent = 'QR-Code nicht darstellbar. Öffne die Adresse in deiner App oder kopiere sie.';
+              },
+            );
+          },
+          zeigeBestaetigung,
+          ablauf.signal,
+        );
+      } catch (fehler) {
+        if (ablauf.signal.aborted) throw new Hinweis('Der QR-Code ist abgelaufen. Fordere bitte einen neuen an.');
+        throw fehler;
+      } finally {
+        vorbei = true;
+        clearTimeout(uhrwerk);
+        abbruch.removeEventListener('abort', stopp);
+      }
+    }
+
+    anmeldeKnopf.addEventListener('click', () => {
+      oeffneWahl(anmeldeWahl.hidden);
+      if (!anmeldeWahl.hidden) return;
+      // Zuklappen bricht einen laufenden Versuch ab, damit keine Verbindung offen bleibt.
+      versuch?.abort();
+      code.hidden = true;
+      anmeldeMeldung.textContent = '';
+    });
+    element('[data-erweiterung]').addEventListener('click', () => {
+      void melde(mitErweiterung, 'Warte auf deine Erweiterung …');
+    });
+    element('[data-code-start]').addEventListener('click', () => {
+      void melde(meldeMitCode, 'Erstelle den QR-Code …');
+    });
+    element('[data-code-kopie]').addEventListener('click', () => {
+      navigator.clipboard.writeText(codeLink.href).then(
+        () => (anmeldeMeldung.textContent = 'Adresse kopiert. Füge sie in deinem Signer ein.'),
+        () => (anmeldeMeldung.textContent = 'Kopieren nicht möglich. Scanne bitte den QR-Code.'),
       );
+    });
+    element('[data-bunker]').addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const adresse = element<HTMLInputElement>('#tipp-bunker').value.trim();
+      void melde((abbruch) => mitBunker(adresse, zeigeBestaetigung, abbruch), 'Verbinde mit deinem Signer …');
+    });
+    element('[data-abmelden]').addEventListener('click', () => {
+      trenne();
+      anmeldung = undefined;
+      speichere(undefined);
+      element<HTMLInputElement>('#tipp-bunker').value = '';
+      anmeldeMeldung.textContent = 'Du bist abgemeldet.';
+      zeigeAnmeldung();
+      reihen.forEach((r) => r.zeige());
+      anmeldeKnopf.focus();
+    });
+
+    // Der gemerkte Tipp, außer er gehört zu einem anderen Konto als dem angemeldeten.
+    function meinTipp(runde: Runde): Tipp | undefined {
+      const tipp = gemerkt(runde);
+      return anmeldung && tipp?.pubkey !== anmeldung.pubkey ? undefined : tipp;
     }
 
     // Je Reihe (Wochentipp, Jahresend-Tipp) ein Abschnitt mit bis zu drei Runden: der offenen,
@@ -301,19 +458,19 @@ const feld = 'border border-line bg-bg px-3 py-2 font-mono text-ink';
         zeigeZeile('ergebnis', kopf);
 
         // Die Liste kommt nach Abstand sortiert, bei Gleichstand der frühere Tipp zuerst.
-        const [liste, { npubEncode }] = await Promise.all([tippliste(runde), import('nostr-tools/nip19')]);
-        const mein = gemerkt(runde);
-        const platz = mein ? liste.findIndex((t) => t.pubkey === mein.pubkey) + 1 : 0;
+        const liste = await tippliste(runde);
+        const kurzform = await Promise.all(liste.slice(0, BESTE).map((t) => kurzerNpub(t.pubkey)));
+        const ich = anmeldung?.pubkey ?? gemerkt(runde)?.pubkey;
+        const platz = liste.findIndex((t) => t.pubkey === ich) + 1;
         if (platz > 0) zeigeZeile('ergebnis', `${kopf} Dein Platz: ${platz} von ${liste.length}.`);
 
         rangliste.replaceChildren(
           ...liste.slice(0, BESTE).map((t, i) => {
-            const npub = npubEncode(t.pubkey);
-            const kurz = `${npub.slice(0, 9)}…${npub.slice(-4)}`;
+            const kurz = kurzform[i];
             const name = typeof t.name === 'string' ? t.name.trim() : '';
             const eintrag = document.createElement('li');
             eintrag.className = 'flex justify-between gap-3';
-            if (t.pubkey === mein?.pubkey) eintrag.classList.add('font-bold');
+            if (t.pubkey === ich) eintrag.classList.add('font-bold');
             const wer = document.createElement('span');
             wer.className = 'min-w-0 truncate';
             if (name) {
@@ -351,11 +508,11 @@ const feld = 'border border-line bg-bg px-3 py-2 font-mono text-ink';
 
         formular.hidden = !offen;
         zeigeZeile('offen', offen ? `${tipps(offen.count)} bisher, offen bis ${wann(offen.deadline)}.` : '');
-        const mein = offen && gemerkt(offen);
+        const mein = offen && meinTipp(offen);
         eigen.textContent = mein ? `Dein Tipp: ${dollar.format(mein.price_usd)}. Du kannst ihn bis zum Tippschluss ändern.` : '';
         eigen.hidden = !mein;
 
-        const meinLaufender = laeuft && gemerkt(laeuft);
+        const meinLaufender = laeuft && meinTipp(laeuft);
         zeigeZeile(
           'laeuft',
           laeuft
@@ -384,6 +541,20 @@ const feld = 'border border-line bg-bg px-3 py-2 font-mono text-ink';
           return;
         }
 
+        // Mit Erweiterung reicht ein Klick: Die Anmeldung läuft dann nebenbei.
+        if (!anmeldung && erweiterung()) {
+          knopf.disabled = true;
+          await melde(mitErweiterung, 'Warte auf deine Erweiterung …');
+          knopf.disabled = false;
+        }
+        const konto = anmeldung;
+        if (!konto) {
+          oeffneWahl(true);
+          meldung.textContent = 'Melde dich zuerst oben mit Nostr an, dann kannst du tippen.';
+          anmeldeKnopf.focus();
+          return;
+        }
+
         const jetzt = Math.floor(Date.now() / 1000);
         const created_at = Math.max(jetzt, naechsterZeitpunkt);
         naechsterZeitpunkt = created_at + 1;
@@ -397,7 +568,7 @@ const feld = 'border border-line bg-bg px-3 py-2 font-mono text-ink';
         knopf.disabled = true;
         meldung.textContent = 'Warte auf deine Signatur …';
         try {
-          const event = await signiere(vorlage, meldung);
+          const event = await signiere(konto, vorlage, zeigeBestaetigung).finally(() => (anmeldeMeldung.textContent = ''));
           // Nur abschicken, was oben steht, falls ein Signer etwas anderes zurückgibt.
           const gleich =
             event.kind === ART &&
@@ -448,6 +619,7 @@ const feld = 'border border-line bg-bg px-3 py-2 font-mono text-ink';
         runden = daten.rounds.filter(istRunde);
         ausfall.hidden = true;
         fuss.hidden = !runden.some((r) => r.phase === 'open');
+        zeigeAnmeldung();
         reihen.forEach((r) => r.zeige());
       } catch {
         ausfall.hidden = runden.length > 0;

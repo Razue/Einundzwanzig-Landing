@@ -1,5 +1,6 @@
 ---
 import Base from '../layouts/Base.astro';
+import { ANMELDE_RELAY } from '../lib/nostr-anmeldung';
 import { KICKSTR_API, LIVE_URL } from '../lib/site';
 ---
 
@@ -77,9 +78,14 @@ import { KICKSTR_API, LIVE_URL } from '../lib/site';
             des Tipps, Art. 6 Abs. 1 lit. a DSGVO.
           </p>
           <p>
-            Tippst du über eine Bunker-Adresse (NIP-46) statt über eine Browser-Erweiterung, verbindet sich dein Browser
-            mit dem Relay, das in dieser Adresse steht. Dessen Betreiber sieht dabei deine IP-Adresse; welches Relay das
-            ist, bestimmst du mit deinem Signer.
+            Mit „Mit Nostr anmelden“ merkt sich dein Browser lokal (localStorage) deinen öffentlichen Schlüssel, bis du dich
+            abmeldest. Bei einer Signer-App kommen ein eigener geheimer Sitzungsschlüssel, der öffentliche Schlüssel des Signers und
+            die Adresse des Relays dazu. Über dieses Relay tauschen Browser und Signer verschlüsselte Nachrichten aus; sein
+            Betreiber sieht dabei deine IP-Adresse. Die Verbindung entsteht erst, wenn du den QR-Code anforderst, eine
+            Bunker-Adresse verbindest oder damit tippst. Der QR-Code nutzt das Relay{' '}
+            <code>{new URL(ANMELDE_RELAY).host}</code> eines anderen Anbieters (Primal), dein Signer kann danach ein anderes
+            vorgeben. Bei einer Bunker-Adresse (NIP-46) steht das Relay in der Adresse. Mit einer Browser-Erweiterung gibt
+            es keine Verbindung zu einem Relay.
           </p>
         </>
       )

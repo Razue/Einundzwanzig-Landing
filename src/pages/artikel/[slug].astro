@@ -23,6 +23,8 @@ interface Props {
 const { artikel, weitere } = Astro.props;
 const { titel, teaser, datum, rubrik, autor, beispiel, bild, bildAlt } = artikel.data;
 const { Content } = await render(artikel);
+// Am Ende steht ein wechselnder Partnerlink, außer der Text bringt schon eine Empfehlung mit.
+const hatEmpfehlung = (artikel.body ?? '').includes('<Empfehlung');
 ---
 
 <Base title={titel} description={teaser} bild={bild} bildAlt={bildAlt}>
@@ -48,6 +50,13 @@ const { Content } = await render(artikel);
     <div class="prose-ez mx-auto mt-10 max-w-[40rem] text-[1.05rem]">
       <Content components={{ Empfehlung: EmpfehlungInline }} />
     </div>
+    {
+      !hatEmpfehlung && (
+        <div class="mx-auto max-w-[40rem]">
+          <EmpfehlungInline />
+        </div>
+      )
+    }
     {
       beispiel && (
         <p class="mx-auto mt-10 max-w-[40rem] rounded-xl border border-dashed border-beta/70 px-5 py-4 text-sm text-ink-2">

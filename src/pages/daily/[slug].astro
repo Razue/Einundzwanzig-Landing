@@ -6,6 +6,7 @@ import { getCollection, render, type CollectionEntry } from 'astro:content';
 import Base from '../../layouts/Base.astro';
 import ArtikelBild from '../../components/ArtikelBild.astro';
 import ArtikelKarte from '../../components/ArtikelKarte.astro';
+import EmpfehlungInline from '../../components/EmpfehlungInline.astro';
 import { dailyZuBeitrag, RUBRIK_LABEL } from '../../lib/artikel';
 import { getDailyNews, lokalesBild } from '../../lib/daily';
 import { datumKurz, isoDatum } from '../../lib/format';
@@ -23,6 +24,8 @@ const { url, njump, bildUrl } = ausgabe.data;
 const beitrag = dailyZuBeitrag({ ...ausgabe.data, bild: bildUrl ? lokalesBild(bildUrl) : undefined });
 const { titel, unterzeile, teaser, datum, rubrik, autor, bild } = beitrag;
 const { Content } = await render(ausgabe);
+// Am Ende steht ein wechselnder Partnerlink, außer die Autoren haben schon ein Werbebanner im Text.
+const hatBanner = (ausgabe.rendered?.html ?? '').includes('werbe-etikett');
 const weitere = (await getDailyNews()).filter((n) => n.slug && n.slug !== ausgabe.id).slice(0, 3).map(dailyZuBeitrag);
 ---
 
@@ -57,6 +60,13 @@ const weitere = (await getDailyNews()).filter((n) => n.slug && n.slug !== ausgab
     <div class="mx-auto mt-10 max-w-[40rem]">
       <a href={url} rel="noopener" class="btn btn-ghost">Im Original lesen, kommentieren, zappen</a>
     </div>
+    {
+      !hatBanner && (
+        <div class="mx-auto max-w-[40rem]">
+          <EmpfehlungInline />
+        </div>
+      )
+    }
   </article>
 
   {

@@ -4,7 +4,7 @@ import { dailyLoader } from './lib/daily-loader';
 import { z } from 'astro/zod';
 
 export const STATUS = ['live', 'beta', 'idee'] as const;
-export const KATEGORIE_SLUGS = ['kaufen', 'karten', 'wallets', 'nostr', 'steuer', 'buecher-events'] as const;
+export const KATEGORIE_SLUGS = ['kaufen', 'karten', 'esim', 'domains', 'ki', 'wallets', 'nostr', 'steuer', 'buecher-events'] as const;
 export const KYC = ['keine', 'leicht', 'voll', 'entfaellt'] as const;
 
 const projects = defineCollection({
@@ -36,9 +36,12 @@ const empfehlungen = defineCollection({
     .object({
       anbieter: z.string(),
       kategorie: z.enum(KATEGORIE_SLUGS),
+      // Weitere Kategorien, in denen der Anbieter zusätzlich erscheint.
+      auch_in: z.array(z.enum(KATEGORIE_SLUGS)).default([]),
       kyc: z.enum(KYC),
       laender: z.array(z.string()).default([]),
-      url: z.url(),
+      // Nur https: Der Wert steht als Link unter jedem Artikel, z.url() allein ließe auch javascript: durch.
+      url: z.url({ protocol: /^https$/ }),
       // Pflichtfeld ohne Default: jede Empfehlung muss sich entscheiden.
       werbelink: z.boolean(),
       programm: z.enum(['bestaetigt', 'offen', 'kein']),
@@ -69,7 +72,8 @@ const news = defineCollection({
 export const RUBRIKEN = ['news', 'community', 'wissen'] as const;
 
 // Artikel für die täglichen Nachrichten (Entwurf „Daily“). MDX, damit Empfehlungen im Text stehen
-// können: <Empfehlung slug="bitbox02" />. Beispielartikel tragen beispiel: true und ein sichtbares Etikett.
+// können: <Empfehlung slug="bitbox02" />, oder wechselnd <Empfehlung thema="esim" />. Beispielartikel tragen
+// beispiel: true und ein sichtbares Etikett.
 const artikel = defineCollection({
   loader: glob({ pattern: '**/*.{md,mdx}', base: './src/content/artikel' }),
   schema: ({ image }) =>

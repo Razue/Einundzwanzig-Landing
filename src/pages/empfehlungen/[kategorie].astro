@@ -3,11 +3,11 @@ import { getCollection } from 'astro:content';
 import Base from '../../layouts/Base.astro';
 import RefCard from '../../components/RefCard.astro';
 import WerbeHinweis from '../../components/WerbeHinweis.astro';
-import { KATEGORIEN } from '../../data/kategorien';
+import { KATEGORIEN, inKategorie } from '../../data/kategorien';
 
 export async function getStaticPaths() {
   const alle = await getCollection('empfehlungen');
-  return KATEGORIEN.filter((k) => alle.some((e) => e.data.kategorie === k.slug)).map((k) => ({
+  return KATEGORIEN.filter((k) => alle.some((e) => inKategorie(e.data, k.slug))).map((k) => ({
     params: { kategorie: k.slug },
     props: { kategorie: k },
   }));
@@ -15,7 +15,7 @@ export async function getStaticPaths() {
 
 const { kategorie } = Astro.props;
 const alle = await getCollection('empfehlungen');
-const eintraege = alle.filter((e) => e.data.kategorie === kategorie.slug).sort((a, b) => a.data.reihenfolge - b.data.reihenfolge);
+const eintraege = alle.filter((e) => inKategorie(e.data, kategorie.slug)).sort((a, b) => a.data.reihenfolge - b.data.reihenfolge);
 const aktiveWerbelinks = alle.filter((e) => e.data.werbelink).length;
 ---
 

@@ -3,11 +3,11 @@ import { getCollection } from 'astro:content';
 import Base from '../../layouts/Base.astro';
 import RefCard from '../../components/RefCard.astro';
 import WerbeHinweis from '../../components/WerbeHinweis.astro';
-import { KATEGORIEN } from '../../data/kategorien';
+import { KATEGORIEN, inKategorie } from '../../data/kategorien';
 
 const alle = (await getCollection('empfehlungen')).sort((a, b) => a.data.reihenfolge - b.data.reihenfolge);
 const aktiveWerbelinks = alle.filter((e) => e.data.werbelink).length;
-const gruppen = KATEGORIEN.map((k) => ({ ...k, eintraege: alle.filter((e) => e.data.kategorie === k.slug) })).filter(
+const gruppen = KATEGORIEN.map((k) => ({ ...k, eintraege: alle.filter((e) => inKategorie(e.data, k.slug)) })).filter(
   (k) => k.eintraege.length > 0,
 );
 ---

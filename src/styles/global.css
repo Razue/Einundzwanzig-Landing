@@ -336,6 +336,14 @@
     height: auto;
     border-radius: 1rem;
   }
+  /* Zeile über einem Werbebanner in den Volltexten, gesetzt in src/lib/daily-loader.ts */
+  .prose-ez .werbe-etikett {
+    display: block;
+    color: var(--ink-3);
+  }
+  .prose-ez .werbe-etikett + a img {
+    margin-top: 0.4em;
+  }
   .prose-ez blockquote {
     margin-block: 1em;
     border-left: 3px solid var(--line);

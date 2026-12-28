@@ -3,9 +3,9 @@ anbieter: BitBox02
 kategorie: wallets
 kyc: entfaellt
 laender: [CH]
-url: https://bitbox.swiss/
-werbelink: false
-programm: offen
+url: https://shop.bitbox.swiss/?ref=UGSbejQHeT
+werbelink: true
+programm: bestaetigt
 vorteil: Bitcoin-only-Edition, Open Source, einfache Einrichtung mit Backup auf microSD. Sponsor des Podcasts.
 geprueft_am: 2026-10-31
 reihenfolge: 10

@@ -2,7 +2,8 @@
 // Astros Markdown-Pipeline. Bilder zeigen auf die vorab geladenen Dateien in src/data/daily-bilder/;
 // der virtuelle Dateipfad dort sorgt dafür, dass Astro sie wie eigene Bilder optimiert. Rohes HTML
 // im Markdown wird zu sichtbarem Text, Links gehen nur auf http(s), mailto und Anker und tragen nach außen
-// rel="noopener", fehlende Bilder entfallen, Überschriften hängen sich lückenlos unter die h1 der Seite.
+// rel="noopener", Werbebanner der Autoren die Zeile „Werbung“, fehlende Bilder entfallen, Überschriften
+// hängen sich lückenlos unter die h1 der Seite.
 import { createHash } from 'node:crypto';
 import { readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -12,6 +13,14 @@ import { getDailyNewsAlle } from './daily';
 import { getDailyEvents } from './daily-events';
 
 const BILDER = resolve('src/data/daily-bilder');
+// Verlinkte Bilder, die zu ihrer Quelle führen (Video, Beitrag auf X), sind keine Werbung. Jedes andere
+// verlinkte Bild gilt als Werbebanner, damit ein neuer Partner der Autoren nie ohne Kennzeichnung erscheint.
+// Erlaubt sind nur genau diese Adressformen, bis zum Ende geprüft: Ein ganzer Host als Ausnahme ließe
+// Weiterleitungen (youtube.com/redirect) und Pfade mit „..“ durch.
+const QUELLE =
+  /^https?:\/\/(?:(?:www\.)?youtu\.be\/[\w-]+|(?:www\.)?youtube\.com\/(?:watch|(?:live|shorts)\/[\w-]+)|(?:(?:www\.)?(?:x|twitter)\.com|nitter\.net|nitter\.tiekoetter\.is)\/\w+\/status\/\d+)(?:[?#]|$)/i;
+// Aussehen: .werbe-etikett in src/styles/global.css.
+const ETIKETT = '<span class="etikett werbe-etikett">Werbung · Partnerlink der Autoren</span>';
 
 export function dailyLoader(): Loader {
   return {
@@ -34,12 +43,17 @@ export function dailyLoader(): Loader {
         const rendered = await renderMarkdown(bereinigen(e.content, lokal), { fileURL: pathToFileURL(resolve(BILDER, `${e.slug}.md`)) });
         // Zweite Linie nach bereinigen(): Links nur mit http(s), mailto oder Anker, gesucht wird nur in
         // öffnenden a-Tags, damit Codebeispiele im Text heil bleiben. Zum Schluss wird der Platzhalter
-        // für „<“ als &lt; ausgegeben. Externe Links bekommen rel="noopener" wie überall auf der Seite; ein
-        // verlinktes Bild ist ein Werbebanner der Autoren und zusätzlich sponsored.
+        // für „<“ als &lt; ausgegeben. Externe Links bekommen rel="noopener" wie überall auf der Seite. Ein
+        // verlinktes Bild ist ein Werbebanner der Autoren: zusätzlich sponsored und darüber die Zeile
+        // „Werbung“, die im Text der Autoren fehlt. Ausgenommen sind Bilder, die zu ihrer Quelle führen. Als
+        // verlinktes Bild zählt jeder Link, der irgendwo ein Bild enthält, auch hinter Text oder in Hervorhebung.
         rendered.html = stufeTiefer(rendered.html)
-          .replace(/<a\b(?:[^>"]|"[^"]*")*>(?=(\s*<img\b)?)/g, (tag, bild?: string) => {
+          .replace(/<a\b(?:[^>"]|"[^"]*")*>(?=((?:(?!<\/a>)[\s\S])*?<img\b)?)/g, (tag, bild?: string) => {
             const sauber = tag.replace(/\shref="(?!https?:\/\/|mailto:|#)[^"]*"/g, '');
-            return /\shref="https?:\/\//.test(sauber) ? sauber.replace(/>$/, ` rel="${bild ? 'sponsored noopener' : 'noopener'}">`) : sauber;
+            const ziel = /\shref="(https?:\/\/[^"]*)"/.exec(sauber)?.[1];
+            if (!ziel) return sauber;
+            const werbung = !!bild && !QUELLE.test(ziel);
+            return (werbung ? ETIKETT : '') + sauber.replace(/>$/, ` rel="${werbung ? 'sponsored noopener' : 'noopener'}">`);
           })
           .replace(/\uE000/g, '&lt;');
         store.set({

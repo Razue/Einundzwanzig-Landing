@@ -15,6 +15,8 @@ import { getLaufband } from '../lib/bitcoin';
 import { getEpisoden } from '../lib/podcast';
 import { getMeetupStatistik } from '../lib/portal';
 import { datumKurz, datumTag, isoDatum, uhrzeit } from '../lib/format';
+import { KATEGORIEN } from '../data/kategorien';
+import { reihum } from '../lib/rotation';
 import { EXTERN, KICKSTR_API } from '../lib/site';
 import podcastCover from '../assets/podcast-cover.jpg';
 
@@ -35,16 +37,12 @@ const projekte = (await getCollection('projects'))
   .filter((p) => p.data.karte !== undefined)
   .sort((a, b) => (a.data.karte ?? 0) - (b.data.karte ?? 0));
 
-// Je Kategorie die erste Empfehlung, höchstens drei.
-const alleEmpfehlungen = (await getCollection('empfehlungen')).sort((a, b) => a.data.reihenfolge - b.data.reihenfolge);
-const gesehen = new Set<string>();
-const empfehlungen = alleEmpfehlungen
-  .filter((e) => {
-    if (gesehen.has(e.data.kategorie)) return false;
-    gesehen.add(e.data.kategorie);
-    return true;
-  })
-  .slice(0, 3);
+// Drei Empfehlungen aus drei Kategorien: Die Kategorien wechseln täglich reihum, in jeder der Eintrag ebenso.
+const alleEmpfehlungen = (await getCollection('empfehlungen')).sort((a, b) => a.data.reihenfolge - b.data.reihenfolge || a.id.localeCompare(b.id));
+const empfehlungen = reihum(
+  KATEGORIEN.map((k) => alleEmpfehlungen.filter((e) => e.data.kategorie === k.slug)).filter((g) => g.length > 0),
+  3,
+);
 
 const minuten = (dauer?: string) => {
   if (!dauer) return null;
